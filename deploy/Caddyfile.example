@@ -1,0 +1,46 @@
+# Replace grok.example.com and paths for your host.
+# Auth on 127.0.0.1:7126, ttyd on 127.0.0.1:7125
+
+grok.example.com {
+	encode gzip
+
+	@api path /api/*
+	handle @api {
+		reverse_proxy 127.0.0.1:7126
+	}
+
+	@public path / /login.html /manifest.json /icon.svg /index.html /favicon.ico /vendor/*
+	handle @public {
+		root * /opt/grok-build-mobile-persistent
+		@root path /
+		rewrite @root /login.html
+		file_server
+	}
+
+	@terminal_exact path /terminal
+	redir @terminal_exact /terminal/ 302
+
+	handle /terminal/ws* {
+		forward_auth 127.0.0.1:7126 {
+			uri /api/ws-verify?ticket={query.ticket}
+			header_up -Connection
+			header_up -Upgrade
+		}
+		reverse_proxy 127.0.0.1:7125
+	}
+
+	handle /terminal/* {
+		forward_auth 127.0.0.1:7126 {
+			uri /verify
+			@unauth status 401
+			handle_response @unauth {
+				redir * /login.html?reason=auth 302
+			}
+		}
+		reverse_proxy 127.0.0.1:7125
+	}
+
+	handle {
+		redir * /login.html 302
+	}
+}

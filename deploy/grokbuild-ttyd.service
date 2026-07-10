@@ -1,0 +1,18 @@
+[Unit]
+Description=Grok Build Mobile Persistent — Web Terminal (ttyd → tmux)
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+Group=YOUR_USER
+WorkingDirectory=/opt/grok-build-mobile-persistent
+Environment=HOME=/home/YOUR_USER
+Environment=COLORTERM=truecolor
+EnvironmentFile=-/opt/grok-build-mobile-persistent/.env
+ExecStart=/usr/bin/ttyd -a -p 7125 -i 127.0.0.1 -b /terminal -W -P 5 -I /opt/grok-build-mobile-persistent/terminal-mobile.html /opt/grok-build-mobile-persistent/scripts/attach-grok.sh
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

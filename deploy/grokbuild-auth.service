@@ -1,0 +1,17 @@
+[Unit]
+Description=Grok Build Mobile Persistent — Auth API
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+Group=YOUR_USER
+WorkingDirectory=/opt/grok-build-mobile-persistent
+Environment=HOME=/home/YOUR_USER
+EnvironmentFile=/opt/grok-build-mobile-persistent/.env
+ExecStart=/usr/bin/python3 -m uvicorn auth.app:app --host 127.0.0.1 --port 7126
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

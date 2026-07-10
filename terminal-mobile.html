@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0a0a0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Grok Build</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/xterm.min.css">
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --panel: #111118;
+      --border: #27272f;
+      --text: #e4e4e7;
+      --muted: #71717a;
+      --accent: #3b82f6;
+      --toolbar-h: 44px;
+      --compose-h: 56px;
+      --header-h: 44px;
+      --app-ver: '2026-06-20n';
+      --history-head-h: 52px;
+      --history-foot-h: 60px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      height: 100%;
+      touch-action: manipulation;
+    }
+    header {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 10px;
+      padding-top: max(8px, env(safe-area-inset-top));
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      font-size: .85rem;
+      z-index: 10;
+    }
+    .header-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    header .title { font-weight: 600; white-space: nowrap; }
+    header .status { color: var(--muted); font-size: .75rem; white-space: nowrap; margin-left: auto; }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+    #btn-session {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid #1d4ed8;
+      background: #172554;
+      color: #dbeafe;
+      border-radius: 10px;
+      font-size: .9rem;
+      font-weight: 600;
+      padding: 0 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #btn-session .sess-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+    #btn-session::after { content: '▾'; color: #93c5fd; font-size: 1rem; flex: 0 0 auto; }
+    #btn-session:active { background: #1e3a8a; }
+    #session-sheet {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: rgba(0, 0, 0, .55);
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #session-sheet.show { display: flex; }
+    .sheet-panel {
+      width: 100%;
+      max-height: 70dvh;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      overflow: hidden;
+    }
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+    }
+    #session-list {
+      max-height: calc(70dvh - 56px);
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    #session-list button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    #session-list button .sess-title {
+      display: block;
+      font-weight: 600;
+      line-height: 1.3;
+      margin-bottom: 4px;
+    }
+    #session-list button .sess-meta {
+      display: block;
+      font-size: .78rem;
+      color: var(--muted);
+      line-height: 1.2;
+    }
+    #session-list button.active {
+      background: #172554;
+      color: #dbeafe;
+    }
+    #session-list button.active .sess-meta { color: #bfdbfe; }
+    #session-list button.session-new {
+      color: #93c5fd;
+      font-weight: 600;
+    }
+    header button, .tb-btn {
+      border: 1px solid var(--border);
+      background: #18181f;
+      color: var(--text);
+      border-radius: 8px;
+      min-height: 36px;
+      min-width: 36px;
+      padding: 0 10px;
+      font-size: .8rem;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    header button:active, .tb-btn:active { background: #252530; }
+    #terminal-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      position: relative;
+      background: var(--bg);
+      padding: 4px;
+    }
+    #terminal { width: 100%; height: 100%; }
+    #toolbar {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 6px;
+      padding: 6px 8px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      scrollbar-width: none;
+    }
+    #toolbar::-webkit-scrollbar { display: none; }
+    .tb-btn.wide { min-width: 52px; }
+    .tb-btn.accent { border-color: #1d4ed8; color: #93c5fd; }
+    .tb-btn.danger { border-color: #7f1d1d; color: #fca5a5; }
+    .tb-btn.sticky-on { background: #1e3a5f; border-color: var(--accent); }
+    #compose {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 8px;
+      padding: 8px;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      align-items: flex-end;
+    }
+    #compose-input {
+      flex: 1;
+      min-height: 44px;
+      max-height: 120px;
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #0f0f16;
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1.35;
+      padding: 10px 12px;
+      outline: none;
+    }
+    #compose-input:focus { border-color: var(--accent); }
+    .compose-wrap {
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      min-width: 0;
+    }
+    .dictate-wrap {
+      display: none;
+      flex: 0 0 auto;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    #btn-dictate-lang {
+      width: 44px;
+      min-height: 26px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #18181f;
+      color: #93c5fd;
+      font-size: .68rem;
+      font-weight: 700;
+      letter-spacing: .03em;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      padding: 0;
+    }
+    #btn-dictate-lang:active { background: #252530; }
+    #btn-dictate {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      min-height: 44px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #18181f;
+      color: #a1a1aa;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      padding: 0;
+    }
+    #btn-dictate svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+    #btn-dictate.listening {
+      border-color: #dc2626;
+      background: #450a0a;
+      color: #fca5a5;
+      animation: mic-pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes mic-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); }
+      50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
+    }
+    @media (max-width: 768px), (pointer: coarse) {
+      .dictate-wrap { display: flex; }
+    }
+    #send-btn {
+      flex: 0 0 auto;
+      min-width: 64px;
+      min-height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      font-size: .9rem;
+      cursor: pointer;
+    }
+    #banner {
+      display: none;
+      position: fixed;
+      top: calc(var(--header-h) + env(safe-area-inset-top));
+      left: 0; right: 0;
+      background: #422006;
+      color: #fde68a;
+      text-align: center;
+      padding: 8px;
+      font-size: .8rem;
+      z-index: 100;
+    }
+    #banner.show { display: block; }
+    #fatal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: #0a0a0f;
+      color: #fca5a5;
+      padding: 24px;
+      font-size: 14px;
+      line-height: 1.5;
+      overflow: auto;
+    }
+    #fatal.show { display: block; }
+    #tap-shield {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 600;
+      background: transparent;
+      touch-action: none;
+    }
+    #tap-shield.on { display: block; pointer-events: auto; }
+    body.history-open {
+      overflow: hidden;
+    }
+    body.history-open #app,
+    body.history-open #terminal,
+    body.history-open .xterm,
+    body.history-open .xterm-viewport {
+      pointer-events: none !important;
+      touch-action: none !important;
+    }
+    #history-sheet {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: var(--bg);
+      touch-action: manipulation;
+      pointer-events: auto;
+    }
+    #history-sheet.show { display: block; }
+    #history-head {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 502;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: var(--history-head-h);
+      padding: 8px 12px;
+      padding-top: max(8px, env(safe-area-inset-top));
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    #history-head strong { font-size: .95rem; }
+    #history-meta {
+      flex: 1;
+      min-width: 0;
+      font-size: .72rem;
+      color: var(--muted);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #history-close {
+      border: 1px solid var(--border);
+      background: #18181f;
+      color: var(--text);
+      border-radius: 8px;
+      min-height: 40px;
+      padding: 0 12px;
+      font-size: .85rem;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      flex: 0 0 auto;
+    }
+    #history-foot {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 502;
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      min-height: var(--history-foot-h);
+      padding: 8px 10px;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .history-nav-btn {
+      flex: 1;
+      border: 1px solid #1d4ed8;
+      background: #172554;
+      color: #dbeafe;
+      border-radius: 10px;
+      min-height: 48px;
+      padding: 0 10px;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .history-nav-btn:active { background: #1e3a8a; }
+    .history-nav-btn.at-edge { opacity: .55; }
+    #history-page-info {
+      flex: 0 0 auto;
+      align-self: center;
+      min-width: 58px;
+      text-align: center;
+      font-size: .82rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      padding: 0 4px;
+    }
+    #history-viewport {
+      position: fixed;
+      top: calc(var(--history-head-h) + env(safe-area-inset-top));
+      bottom: calc(var(--history-foot-h) + env(safe-area-inset-bottom));
+      left: 0;
+      right: 0;
+      z-index: 501;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      padding: 12px 14px;
+      background: var(--bg);
+    }
+    #history-content {
+      margin: 0;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    @media (min-width: 769px) {
+      :root { --compose-h: 48px; }
+      #compose-input { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="fatal"></div>
+  <div id="tap-shield" aria-hidden="true"></div>
+  <div id="banner">Reconectando…</div>
+  <div id="app">
+    <header>
+      <div class="header-top">
+        <span class="title">Grok Build</span>
+        <span class="status" id="conn-status">conectando</span>
+        <div class="header-actions">
+          <button type="button" id="btn-history" title="History">History</button>
+          <button type="button" id="btn-logout" title="Sign out">Sign out</button>
+        </div>
+      </div>
+      <button type="button" id="btn-session" title="Switch Grok conversationtion"><span class="sess-label">Current conversationtion</span></button>
+    </header>
+    <div id="terminal-wrap"><div id="terminal"></div></div>
+    <div id="toolbar"></div>
+    <div id="compose">
+      <div class="compose-wrap">
+        <textarea id="compose-input" rows="1" placeholder="Digite ou dite seu prompt aqui…" enterkeyhint="send" autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
+        <div class="dictate-wrap">
+          <button type="button" id="btn-dictate-lang" title="Dictation in Portuguese (Brazil)">PT</button>
+          <button type="button" id="btn-dictate" title="Ditar por voz" aria-label="Ditar por voz">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+          </button>
+        </div>
+      </div>
+      <button type="button" id="send-btn">Send</button>
+    </div>
+  </div>
+  <div id="session-sheet" aria-hidden="true">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <span>Grok conversationtions</span>
+        <button type="button" id="session-sheet-close">Close</button>
+      </div>
+      <div id="session-list"></div>
+    </div>
+  </div>
+  <div id="history-sheet" aria-hidden="true">
+    <div id="history-head">
+      <strong>History</strong>
+      <span id="history-meta"></span>
+      <button type="button" id="history-close">Close</button>
+    </div>
+    <div id="history-viewport">
+      <pre id="history-content"></pre>
+    </div>
+    <div id="history-foot">
+      <button type="button" class="history-nav-btn" id="history-prev">◀ Previous</button>
+      <span id="history-page-info">1 / 1</span>
+      <button type="button" class="history-nav-btn" id="history-next">Next ▶</button>
+    </div>
+  </div>
+
+  <script>
+    window.__grokVendorErr = function(name) {
+      document.getElementById('fatal').innerHTML =
+        '<h2 style="color:#e4e4e7;margin-bottom:12px">Grok Build — error</h2>' +
+        '<p>Could not load ' + name + '. Check your connection and reload.</p>' +
+        '<p style="margin-top:16px"><a href="/login.html" style="color:#93c5fd">Voltar ao login</a></p>';
+      document.getElementById('fatal').classList.add('show');
+    };
+  </script>
+  <script src="/vendor/xterm.min.js" onerror="window.__grokVendorErr('xterm.js')"></script>
+  <script src="/vendor/addon-fit.min.js" onerror="window.__grokVendorErr('FitAddon')"></script>
+  <script>
+    function showFatal(msg) {
+      const el = document.getElementById('fatal');
+      el.innerHTML = '<h2 style="color:#e4e4e7;margin-bottom:12px">Grok Build — error</h2><p>' + msg + '</p><p style="margin-top:16px"><a href="/login.html" style="color:#93c5fd">Voltar ao login</a></p>';
+      el.classList.add('show');
+    }
+
+    window.addEventListener('error', (e) => showFatal((e.message || 'Erro desconhecido') + (e.filename ? '<br><small>' + e.filename + '</small>' : '')));
+
+    const CMD = { OUTPUT: '0', SET_TITLE: '1', SET_PREFS: '2', INPUT: '0', RESIZE: '1' };
+    const isMobile = matchMedia('(max-width: 768px)').matches || matchMedia('(pointer: coarse)').matches;
+    const path = location.pathname.replace(/\/+$/, '');
+    const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const tokenUrl = location.protocol + '//' + location.host + path + '/token';
+    let currentGrokSessionId = null;
+    let switchingSession = false;
+
+    let socket, term, fitAddon, token = '', wsTicket = '';
+    let opened = false, stickyCtrl = false, directMode = false;
+    let reconnectAttempts = 0;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const PROMPT_KEY = 'grokbuild_prompts';
+    const prompts = JSON.parse(localStorage.getItem(PROMPT_KEY) || '[]');
+
+    const toolbarDefs = [
+      { label: 'y', send: 'y' },
+      { label: 'n', send: 'n' },
+      { label: '/', send: '/' },
+      { label: 'Esc', send: '\x1b' },
+      { label: 'Tab', send: '\t' },
+      { label: '↑', send: '\x1b[A' },
+      { label: '↓', send: '\x1b[B' },
+      { label: '^C', send: '\x03', cls: 'danger' },
+      { label: 'Ctrl', action: 'ctrl', cls: 'wide' },
+      { label: 'Paste', action: 'paste', cls: 'wide accent' },
+      { label: isMobile ? '⌨ Terminal' : 'Modo TUI', action: 'direct', cls: 'wide' },
+    ];
+
+    function buildToolbar() {
+      const bar = document.getElementById('toolbar');
+      toolbarDefs.forEach(def => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tb-btn' + (def.cls ? ' ' + def.cls : '');
+        b.textContent = def.label;
+        b.addEventListener('click', () => onToolbar(def, b));
+        bar.appendChild(b);
+      });
+    }
+
+    function sendRaw(data) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      if (typeof data === 'string') {
+        const payload = new Uint8Array(data.length * 3 + 1);
+        payload[0] = CMD.INPUT.charCodeAt(0);
+        const stats = encoder.encodeInto(data, payload.subarray(1));
+        socket.send(payload.subarray(0, stats.written + 1));
+      }
+    }
+
+    function sendEnter() { sendRaw('\r'); }
+
+    function onToolbar(def, btn) {
+      if (def.action === 'ctrl') {
+        stickyCtrl = !stickyCtrl;
+        btn.classList.toggle('sticky-on', stickyCtrl);
+        return;
+      }
+      if (def.action === 'paste') {
+        navigator.clipboard.readText().then(t => {
+          document.getElementById('compose-input').value += t;
+        }).catch(() => {});
+        return;
+      }
+      if (def.action === 'direct') {
+        directMode = !directMode;
+        btn.classList.toggle('sticky-on', directMode);
+        if (directMode) term.focus();
+        return;
+      }
+      let seq = def.send;
+      if (stickyCtrl && def.send && def.send.length === 1) {
+        const c = def.send.charCodeAt(0);
+        if (c >= 0x61 && c <= 0x7a) seq = String.fromCharCode(c - 32);
+        else if (def.send === '\x1b[A') seq = '\x1b[1;5A';
+        else if (def.send === '\x1b[B') seq = '\x1b[1;5B';
+        stickyCtrl = false;
+        document.querySelector('.tb-btn.sticky-on')?.classList.remove('sticky-on');
+      }
+      sendRaw(seq);
+    }
+
+    function setStatus(t) { document.getElementById('conn-status').textContent = t; }
+    function showBanner(on) { document.getElementById('banner').classList.toggle('show', on); }
+
+    async function refreshToken() {
+      try {
+        const r = await fetch(tokenUrl, { credentials: 'include' });
+        const j = await r.json();
+        token = j.token || '';
+      } catch (e) { token = ''; }
+    }
+
+    async function refreshWsTicket() {
+      const r = await fetch('/api/ws-ticket', { credentials: 'include' });
+      if (!r.ok) throw new Error('Session expired. Sign in novamente.');
+      const j = await r.json();
+      wsTicket = j.ticket || '';
+      if (!wsTicket) throw new Error('Could not get a terminal ticket.');
+    }
+
+    function wsConnectUrl() {
+      const params = new URLSearchParams();
+      params.set('ticket', wsTicket);
+      return wsProto + '//' + location.host + path + '/ws?' + params.toString();
+    }
+
+    function fmtSessionDate(ts) {
+      if (!ts) return '';
+      try {
+        return new Date(ts * 1000).toLocaleString('en-US', {
+          day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+        });
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function truncateTitle(title, max) {
+      if (!title) return 'Untitled conversationtion';
+      return title.length > max ? title.slice(0, max - 1) + '…' : title;
+    }
+
+    function setSessionButtonLabel(sessions) {
+      const label = document.querySelector('#btn-session .sess-label');
+      if (!label) return;
+      const current = (sessions || []).find((s) => s.id === currentGrokSessionId);
+      const title = current ? current.title : 'Current conversationtion';
+      label.textContent = 'Chat: ' + truncateTitle(title, 42);
+    }
+
+    function closeSessionSheet() {
+      const sheet = document.getElementById('session-sheet');
+      sheet.classList.remove('show');
+      sheet.setAttribute('aria-hidden', 'true');
+    }
+
+    async function fetchGrokSessions() {
+      const r = await fetch('/api/grok-sessions', { credentials: 'include' });
+      if (!r.ok) throw new Error('Could not list Grok conversationtions.');
+      const data = await r.json();
+      currentGrokSessionId = data.current || null;
+      return Array.isArray(data.sessions) ? data.sessions : [];
+    }
+
+    function renderSessionList(sessions) {
+      const list = document.getElementById('session-list');
+      list.innerHTML = '';
+
+      const newBtn = document.createElement('button');
+      newBtn.type = 'button';
+      newBtn.className = 'session-new';
+      newBtn.innerHTML = '<span class="sess-title">➕ New conversationtion</span><span class="sess-meta">Inicia um coding session novo</span>';
+      newBtn.addEventListener('click', () => switchGrokSession('__new__'));
+      list.appendChild(newBtn);
+
+      sessions.forEach((sess) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        if (sess.id === currentGrokSessionId) b.classList.add('active');
+        const title = document.createElement('span');
+        title.className = 'sess-title';
+        title.textContent = truncateTitle(sess.title, 80);
+        const meta = document.createElement('span');
+        meta.className = 'sess-meta';
+        meta.textContent = fmtSessionDate(sess.updated_at) + (sess.cwd ? ' · ' + sess.cwd : '');
+        b.appendChild(title);
+        b.appendChild(meta);
+        b.addEventListener('click', () => switchGrokSession(sess.id));
+        list.appendChild(b);
+      });
+    }
+
+    async function openSessionSheet() {
+      const sessions = await fetchGrokSessions();
+      setSessionButtonLabel(sessions);
+      renderSessionList(sessions);
+      const sheet = document.getElementById('session-sheet');
+      sheet.classList.add('show');
+      sheet.setAttribute('aria-hidden', 'false');
+    }
+
+    async function switchGrokSession(sessionId) {
+      if (switchingSession) return;
+      if (sessionId !== '__new__' && sessionId === currentGrokSessionId) {
+        closeSessionSheet();
+        return;
+      }
+
+      switchingSession = true;
+      closeSessionSheet();
+      const banner = document.getElementById('banner');
+      banner.textContent = 'Trocando conversation…';
+      showBanner(true);
+      setStatus('trocando');
+
+      try {
+        const r = await fetch('/api/grok-switch', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session_id: sessionId }),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || 'Failed to switch conversationtion.');
+
+        if (socket) { try { socket.close(); } catch (e) {} }
+        opened = false;
+        if (term) term.reset();
+        banner.textContent = 'Reconectando…';
+        await new Promise((resolve) => setTimeout(resolve, 3200));
+        await refreshWsTicket();
+        await refreshToken();
+        const sessions = await fetchGrokSessions();
+        setSessionButtonLabel(sessions);
+        reconnectAttempts = 0;
+        connect();
+      } catch (err) {
+        showFatal(err.message || 'Failed to switch conversationtion.');
+      } finally {
+        switchingSession = false;
+      }
+    }
+
+    async function initSessionPicker() {
+      const sessions = await fetchGrokSessions();
+      setSessionButtonLabel(sessions);
+
+      document.getElementById('btn-session').addEventListener('click', () => {
+        openSessionSheet().catch((err) => showFatal(err.message || String(err)));
+      });
+      document.getElementById('session-sheet-close').addEventListener('click', closeSessionSheet);
+      document.getElementById('session-sheet').addEventListener('click', (e) => {
+        if (e.target.id === 'session-sheet') closeSessionSheet();
+      });
+    }
+
+    function connect() {
+      if (!wsTicket) return;
+      if (socket) { try { socket.close(); } catch (e) {} }
+      setStatus('conectando');
+      socket = new WebSocket(wsConnectUrl(), ['tty']);
+      socket.binaryType = 'arraybuffer';
+
+      socket.onopen = () => {
+        reconnectAttempts = 0;
+        showBanner(false);
+        document.getElementById('banner').textContent = 'Reconectando…';
+        setStatus('online');
+        fetchGrokSessions().then(setSessionButtonLabel).catch(() => {});
+        const msg = JSON.stringify({ AuthToken: token, columns: term.cols, rows: term.rows });
+        socket.send(encoder.encode(msg));
+        if (opened) {
+          term.reset();
+          term.options.disableStdin = !directMode;
+        } else {
+          opened = true;
+        }
+        if (directMode) term.focus();
+      };
+
+      socket.onmessage = (ev) => {
+        const raw = ev.data;
+        const cmd = String.fromCharCode(new Uint8Array(raw)[0]);
+        const data = raw.slice(1);
+        if (cmd === CMD.OUTPUT) {
+          term.write(typeof data === 'string' ? data : new Uint8Array(data));
+        } else if (cmd === CMD.SET_TITLE) {
+          document.title = decoder.decode(data) + ' | Grok Build';
+        }
+      };
+
+      socket.onclose = () => {
+        if (switchingSession) return;
+        setStatus('offline');
+        showBanner(true);
+        document.getElementById('banner').textContent = 'Reconectando…';
+        reconnectAttempts += 1;
+        if (reconnectAttempts > 8) {
+          showFatal('Could not connect to the terminal. Reload the page or sign in again.');
+          return;
+        }
+        setTimeout(() => {
+          refreshWsTicket()
+            .then(() => refreshToken())
+            .then(connect)
+            .catch((err) => showFatal(err.message || 'Failed to reconnect.'));
+        }, 2000);
+      };
+
+      socket.onerror = () => setStatus('erro');
+    }
+
+    function initTerm() {
+      const TerminalCtor = window.Terminal;
+      if (!TerminalCtor) throw new Error('xterm.js failed to load. Reload the page.');
+      const FitCtor = (window.FitAddon && window.FitAddon.FitAddon) || window.FitAddon;
+      if (!FitCtor) throw new Error('FitAddon failed to load. Reload the page.');
+
+      term = new TerminalCtor({
+        fontSize: isMobile ? 14 : 13,
+        fontFamily: 'monospace',
+        scrollback: 5000,
+        cursorBlink: true,
+        theme: {
+          background: '#0a0a0f',
+          foreground: '#e4e4e7',
+          cursor: '#3b82f6',
+        },
+        disableStdin: isMobile && !directMode,
+        allowProposedApi: true,
+      });
+      fitAddon = new FitCtor();
+      term.loadAddon(fitAddon);
+      term.open(document.getElementById('terminal'));
+      try { fitAddon.fit(); } catch (e) { /* terminal may have zero size briefly */ }
+
+      term.onData(data => {
+        if (!isMobile || directMode) sendRaw(data);
+      });
+
+      term.onResize(({ cols, rows }) => {
+        if (socket?.readyState === WebSocket.OPEN) {
+          const msg = JSON.stringify({ columns: cols, rows: rows });
+          socket.send(encoder.encode(CMD.RESIZE + msg));
+        }
+      });
+
+      document.getElementById('terminal-wrap').addEventListener('click', () => {
+        if (directMode) term.focus();
+      });
+    }
+
+    function resizeAll() {
+      if (fitAddon) {
+        fitAddon.fit();
+      }
+    }
+
+    function savePrompt(text) {
+      if (!text.trim()) return;
+      const list = [text, ...prompts.filter(p => p !== text)].slice(0, 20);
+      localStorage.setItem(PROMPT_KEY, JSON.stringify(list));
+      prompts.length = 0;
+      list.forEach(p => prompts.push(p));
+    }
+
+    const DICTATE_LANG_KEY = 'grokbuild_dictate_lang';
+    const DICTATE_LANGS = [
+      { code: 'en-US', label: 'EN', title: 'Dictation in English (US)' },
+      { code: 'en-US', label: 'EN', title: 'Dictation in English (US)' },
+    ];
+    let dictateLangIndex = 0;
+    let speechRecognition = null;
+    let dictating = false;
+    let dictationPrefix = '';
+    let committedFinals = '';
+    let lastRecognizedText = '';
+
+    function loadDictateLang() {
+      const saved = localStorage.getItem(DICTATE_LANG_KEY);
+      const idx = DICTATE_LANGS.findIndex((l) => l.code === saved);
+      dictateLangIndex = idx >= 0 ? idx : 0;
+    }
+
+    function currentDictateLang() {
+      return DICTATE_LANGS[dictateLangIndex];
+    }
+
+    function updateDictateLangButton() {
+      const langBtn = document.getElementById('btn-dictate-lang');
+      if (!langBtn) return;
+      const lang = currentDictateLang();
+      langBtn.textContent = lang.label;
+      langBtn.title = lang.title;
+      langBtn.setAttribute('aria-label', lang.title);
+      if (speechRecognition) speechRecognition.lang = lang.code;
+    }
+
+    function stopDictation() {
+      if (speechRecognition && dictating) {
+        try { speechRecognition.stop(); } catch (e) {}
+      }
+      dictating = false;
+      document.getElementById('btn-dictate')?.classList.remove('listening');
+    }
+
+    function mergeFinalsAndInterim(finals, interim) {
+      if (!interim) return finals;
+      if (!finals) return interim;
+      const fTrim = finals.trimEnd();
+      if (interim.startsWith(finals) || interim.trimStart().startsWith(fTrim)) return interim;
+      return finals + interim;
+    }
+
+    function getLastInterim(results) {
+      for (let i = results.length - 1; i >= 0; i--) {
+        if (!results[i].isFinal) return results[i][0]?.transcript || '';
+      }
+      return '';
+    }
+
+    function appendNewFinals(results, fromIndex) {
+      let added = '';
+      for (let i = fromIndex; i < results.length; i++) {
+        if (results[i].isFinal) added += results[i][0]?.transcript || '';
+      }
+      return added;
+    }
+
+    function updateRecognizedText(results, fromIndex) {
+      const newFinal = appendNewFinals(results, fromIndex);
+      if (newFinal) {
+        const prev = committedFinals.trimEnd();
+        const nf = newFinal.trimStart();
+        if (prev && (newFinal.startsWith(committedFinals) || nf.startsWith(prev))) {
+          committedFinals = newFinal;
+        } else {
+          committedFinals += newFinal;
+        }
+      }
+      return mergeFinalsAndInterim(committedFinals, getLastInterim(results));
+    }
+
+    function initDictation() {
+      const btn = document.getElementById('btn-dictate');
+      const langBtn = document.getElementById('btn-dictate-lang');
+      const wrap = document.querySelector('.dictate-wrap');
+      if (!btn) return;
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        if (wrap) wrap.style.display = 'none';
+        return;
+      }
+
+      loadDictateLang();
+      speechRecognition = new SpeechRecognition();
+      speechRecognition.lang = currentDictateLang().code;
+      speechRecognition.continuous = true;
+      speechRecognition.interimResults = true;
+      updateDictateLangButton();
+
+      if (langBtn) {
+        langBtn.addEventListener('click', () => {
+          if (dictating) stopDictation();
+          dictateLangIndex = (dictateLangIndex + 1) % DICTATE_LANGS.length;
+          localStorage.setItem(DICTATE_LANG_KEY, currentDictateLang().code);
+          updateDictateLangButton();
+        });
+      }
+
+      speechRecognition.onstart = () => {
+        dictating = true;
+        btn.classList.add('listening');
+        btn.setAttribute('aria-label', 'Stop ditado');
+      };
+
+      speechRecognition.onend = () => {
+        dictating = false;
+        btn.classList.remove('listening');
+        btn.setAttribute('aria-label', 'Ditar por voz');
+        const el = document.getElementById('compose-input');
+        el.value = (dictationPrefix + lastRecognizedText).trimEnd();
+        dictationPrefix = '';
+        committedFinals = '';
+        lastRecognizedText = '';
+        el.dispatchEvent(new Event('input'));
+      };
+
+      speechRecognition.onresult = (event) => {
+        const el = document.getElementById('compose-input');
+        lastRecognizedText = updateRecognizedText(event.results, event.resultIndex);
+        el.value = dictationPrefix + lastRecognizedText;
+        el.dispatchEvent(new Event('input'));
+      };
+
+      speechRecognition.onerror = (event) => {
+        dictating = false;
+        btn.classList.remove('listening');
+        dictationPrefix = '';
+        committedFinals = '';
+        lastRecognizedText = '';
+        if (event.error === 'not-allowed') {
+          alert('Allow the microphone in Chrome settings to use dictation.');
+        } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
+          console.warn('dictation error:', event.error);
+        }
+      };
+
+      btn.addEventListener('click', () => {
+        if (dictating) {
+          stopDictation();
+          return;
+        }
+        const el = document.getElementById('compose-input');
+        dictationPrefix = el.value;
+        if (dictationPrefix && !dictationPrefix.endsWith(' ')) dictationPrefix += ' ';
+        committedFinals = '';
+        lastRecognizedText = '';
+        speechRecognition.lang = currentDictateLang().code;
+        try {
+          speechRecognition.start();
+        } catch (err) {
+          try {
+            speechRecognition.stop();
+            setTimeout(() => speechRecognition.start(), 200);
+          } catch (e) {}
+        }
+      });
+    }
+
+    function sendCompose() {
+      stopDictation();
+      const el = document.getElementById('compose-input');
+      const text = el.value;
+      if (!text && !text.trim()) return;
+      savePrompt(text);
+      sendRaw(text);
+      sendEnter();
+      el.value = '';
+      dictationPrefix = '';
+      committedFinals = '';
+      lastRecognizedText = '';
+      el.style.height = 'auto';
+    }
+
+    const APP_VER = '2026-06-20n';
+    const HISTORY_LINES_PER_PAGE = isMobile ? 10 : 22;
+    const historyViewportEl = document.getElementById('history-viewport');
+    const historyState = { lines: [], page: 0, source: 'terminal' };
+    let tapShieldUntil = 0;
+    let tapShieldTimer = null;
+
+    function activateTapShield(ms) {
+      tapShieldUntil = Date.now() + (ms || 500);
+      const shield = document.getElementById('tap-shield');
+      shield.classList.add('on');
+      shield.setAttribute('aria-hidden', 'false');
+      clearTimeout(tapShieldTimer);
+      tapShieldTimer = setTimeout(() => {
+        shield.classList.remove('on');
+        shield.setAttribute('aria-hidden', 'true');
+      }, ms || 500);
+    }
+
+    function isTapShielded() {
+      return Date.now() < tapShieldUntil;
+    }
+
+    function bindOverlayTap(el, fn) {
+      if (!el) return;
+      let lastAt = 0;
+      const run = (e) => {
+        const now = Date.now();
+        if (now - lastAt < 400) return;
+        lastAt = now;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        fn();
+      };
+      el.addEventListener('touchend', run, { passive: false });
+      el.addEventListener('pointerup', run);
+    }
+
+    function collectTerminalLines() {
+      const lines = [];
+      const buf = term && term.buffer ? term.buffer.active : null;
+      if (!buf) return lines;
+      for (let i = 0; i < buf.length; i++) {
+        lines.push(buf.getLine(i)?.translateToString(true) ?? '');
+      }
+      while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+      return lines;
+    }
+
+    async function fetchSessionHistoryLines() {
+      const params = new URLSearchParams();
+      if (currentGrokSessionId) params.set('session_id', currentGrokSessionId);
+      const r = await fetch('/api/grok-history?' + params.toString(), { credentials: 'include' });
+      if (!r.ok) throw new Error('Could not load conversationtion history.');
+      const data = await r.json();
+      if (!data.ok) throw new Error(data.error || 'History unavailable.');
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      return { lines, source: data.source || 'chat_history' };
+    }
+
+    function historyTotalPages() {
+      return Math.max(1, Math.ceil(historyState.lines.length / HISTORY_LINES_PER_PAGE));
+    }
+
+    function renderHistoryPage() {
+      const { lines } = historyState;
+      const totalPages = historyTotalPages();
+      const safePage = Math.min(Math.max(0, historyState.page), totalPages - 1);
+      historyState.page = safePage;
+
+      const start = safePage * HISTORY_LINES_PER_PAGE;
+      const chunk = lines.slice(start, start + HISTORY_LINES_PER_PAGE);
+      document.getElementById('history-content').textContent =
+        chunk.length ? chunk.join('\n') : '(no content in the buffer — send something in the terminal and try again)';
+      document.getElementById('history-page-info').textContent =
+        lines.length ? `${safePage + 1} / ${totalPages}` : '—';
+      const srcLabel = historyState.source === 'chat_history' ? 'conversation' : 'terminal';
+      document.getElementById('history-meta').textContent =
+        lines.length ? `${lines.length} linhas · ${srcLabel} · v${APP_VER}` : `v${APP_VER}`;
+      document.getElementById('history-prev').classList.toggle('at-edge', safePage <= 0);
+      document.getElementById('history-next').classList.toggle('at-edge', safePage >= totalPages - 1);
+      historyViewportEl.scrollTop = 0;
+    }
+
+    function historyPrevPage() {
+      if (historyState.page > 0) {
+        historyState.page -= 1;
+        renderHistoryPage();
+      }
+    }
+
+    function historyNextPage() {
+      if (historyState.page < historyTotalPages() - 1) {
+        historyState.page += 1;
+        renderHistoryPage();
+      }
+    }
+
+    function bindHistorySwipe(el) {
+      let startY = 0;
+      let tracking = false;
+
+      el.addEventListener('touchstart', (e) => {
+        if (!e.touches.length) return;
+        tracking = true;
+        startY = e.touches[0].clientY;
+      }, { passive: true });
+
+      el.addEventListener('touchend', (e) => {
+        if (!tracking) return;
+        tracking = false;
+        const endY = (e.changedTouches[0] || {}).clientY;
+        if (endY == null) return;
+        const dy = startY - endY;
+        if (Math.abs(dy) < 50) return;
+        if (dy > 0) historyNextPage();
+        else historyPrevPage();
+      }, { passive: true });
+
+      el.addEventListener('touchcancel', () => { tracking = false; }, { passive: true });
+    }
+
+    bindHistorySwipe(historyViewportEl);
+
+    function closeHistoryOverlay() {
+      document.getElementById('history-sheet').classList.remove('show');
+      document.getElementById('history-sheet').setAttribute('aria-hidden', 'true');
+      document.body.classList.remove('history-open');
+      activateTapShield(500);
+    }
+
+    async function showScrollbackOverlay() {
+      document.body.style.height = '';
+      document.body.classList.add('history-open');
+      const sheet = document.getElementById('history-sheet');
+      sheet.classList.add('show');
+      sheet.setAttribute('aria-hidden', 'false');
+      document.getElementById('history-content').textContent = 'Loading history…';
+      document.getElementById('history-meta').textContent = `v${APP_VER}`;
+
+      try {
+        const sessionHistory = await fetchSessionHistoryLines();
+        if (sessionHistory.lines.length) {
+          historyState.lines = sessionHistory.lines;
+          historyState.source = sessionHistory.source;
+        } else {
+          historyState.lines = collectTerminalLines();
+          historyState.source = 'terminal';
+        }
+      } catch (err) {
+        historyState.lines = collectTerminalLines();
+        historyState.source = 'terminal';
+        if (!historyState.lines.length) {
+          document.getElementById('history-content').textContent =
+            (err.message || 'History unavailable.') +
+            '\n\n(no content in the terminal buffer)';
+          return;
+        }
+      }
+
+      historyState.page = historyTotalPages() - 1;
+      renderHistoryPage();
+    }
+
+    document.getElementById('send-btn').addEventListener('click', sendCompose);
+    document.getElementById('compose-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendCompose();
+      }
+    });
+    document.getElementById('compose-input').addEventListener('input', function() {
+      this.style.height = 'auto';
+      this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+    });
+    document.getElementById('btn-history').addEventListener('click', showScrollbackOverlay);
+    bindOverlayTap(document.getElementById('history-close'), closeHistoryOverlay);
+    bindOverlayTap(document.getElementById('history-prev'), historyPrevPage);
+    bindOverlayTap(document.getElementById('history-next'), historyNextPage);
+    document.getElementById('history-foot').addEventListener('pointerdown', (e) => e.stopPropagation());
+    document.getElementById('btn-logout').addEventListener('click', async (e) => {
+      if (isTapShielded()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+      location.href = '/';
+    });
+
+    if (window.visualViewport) {
+      const onVp = () => {
+        if (document.body.classList.contains('history-open')) return;
+        const vv = window.visualViewport;
+        if (!vv || vv.height < 100) return;
+        document.body.style.height = vv.height + 'px';
+        setTimeout(resizeAll, 80);
+      };
+      visualViewport.addEventListener('resize', onVp);
+    }
+
+    window.addEventListener('resize', resizeAll);
+
+    try {
+      buildToolbar();
+      initDictation();
+      initTerm();
+      initSessionPicker()
+        .then(() => refreshWsTicket())
+        .then(() => refreshToken())
+        .then(connect)
+        .catch((err) => showFatal(err.message || String(err)));
+      setTimeout(resizeAll, 200);
+    } catch (err) {
+      showFatal(err.message || String(err));
+    }
+  </script>
+</body>
+</html>
