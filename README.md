@@ -67,20 +67,21 @@ Phone / laptop browser
 git clone https://github.com/Neuron-Spark-AI/grok-build-mobile-persistent.git
 cd grok-build-mobile-persistent
 
-# 1) Install Grok CLI on this machine and complete its login (your account)
-# 2) Install: python3, tmux, ttyd, reverse proxy or cloudflared
+# Optional guided installer (creates .env + venv):
+./install.sh
+# or noninteractive:
+# ./install.sh --noninteractive --email you@example.com --password '…' --origin https://your.host
 
+# Manual alternative:
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r auth/requirements.txt
-
-cp .env.example .env
-chmod 600 .env
-# edit .env — set GROKBUILD_EMAIL, GROKBUILD_PASSWORD, SESSION_SECRET, PUBLIC_ORIGIN
+cp .env.example .env && chmod 600 .env   # edit credentials + PUBLIC_ORIGIN
 
 # Auth API
+set -a; source .env; set +a
 uvicorn auth.app:app --host 127.0.0.1 --port 7126
 
-# Terminal (separate terminal / systemd)
+# Terminal (second shell) — requires tmux + ttyd + Grok CLI
 ttyd -a -p 7125 -i 127.0.0.1 -b /terminal -W -P 5 \
   -I ./terminal-mobile.html ./scripts/attach-grok.sh
 ```
@@ -142,13 +143,17 @@ Use HTTPS, strong passwords, localhost-bound services, and do not share one depl
 
 ## Screenshots
 
-Place optional images under `docs/images/` (sanitized demos only — no private chats, no secrets):
+<p align="center">
+  <img src="docs/images/login.png" alt="Login screen" width="280" />
+  &nbsp;
+  <img src="docs/images/mobile-terminal.png" alt="Mobile terminal" width="280" />
+</p>
 
-- `docs/images/login.png` — login screen  
-- `docs/images/mobile-terminal.png` — phone terminal  
-- `docs/images/reconnect.png` — same session after reconnect  
+<p align="center">
+  <img src="docs/images/architecture.png" alt="Architecture" width="720" />
+</p>
 
-*(Add your own after a clean install; keep production data out of the repo.)*
+Sanitized product visuals only — no private chats or credentials. See [docs/images/README.md](docs/images/README.md).
 
 ---
 

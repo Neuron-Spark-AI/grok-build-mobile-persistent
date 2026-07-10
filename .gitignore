@@ -14,3 +14,4 @@ active_sessions.json
 .vscode/
 dist/
 build/
+docs/_demo/
